@@ -20,6 +20,7 @@ function configuration(){return {...p,motion:$('motion').checked,sync:$('sync').
 function restore(raw){
  if(!raw||Array.isArray(raw)||typeof raw!=='object'||!Object.keys(defaults).some(k=>k in raw))throw Error();
  const next={...defaults};
+ if(!('Geometry Mode' in raw))next['Geometry Mode']='Shared Boundary';
  for(const [key,val] of Object.entries(defaults)){
   if(!(key in raw))continue;
   const input=controls[key].input,x=raw[key];

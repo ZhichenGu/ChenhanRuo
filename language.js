@@ -154,3 +154,4 @@ Object.assign(tips,{
  'Color Smoothing':['Blend new samples with earlier colors.','将新颜色与之前的采样结果混合。'],
  Seed:['Change the repeatable variation pattern.','更换可重复生成的形态差异分布。']
 });
+Object.assign(words,{'Geometry Mode':'几何模式','Shared Boundary':'共享边界','Independent Tiles':'独立薄片','Drawing Order':'绘制顺序','Left to Right':'从左到右','Right to Left':'从右到左',Compression:'挤压程度',Overlap:'叠压程度','Individual Variation':'个体运动差异','Row Interlocking':'行间交错','Width Variation':'宽度变化','Height Variation':'长度变化','Motion Propagation':'运动传播','Vertical Color Sampling':'纵向颜色采样',Solid:'单色',Segmented:'分段',Continuous:'连续'});

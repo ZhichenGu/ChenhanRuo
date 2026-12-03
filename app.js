@@ -3,14 +3,15 @@ const $=id=>document.getElementById(id);
 const video=$('video'), canvas=$('screenCanvas'), ctx=canvas.getContext('2d',{alpha:false});
 const sample=document.createElement('canvas'), sc=sample.getContext('2d',{willReadFrequently:true});
 const groups={
- Geometry:[
+ Geometry:[['Geometry Mode','Independent Tiles',['Shared Boundary','Independent Tiles']],['Drawing Order','Left to Right',['Left to Right','Right to Left','Alternating Rows']],
  ['Tile Width',10,3,60,1,'px'],['Tile Height',80,10,200,1,'px'],['Curvature',.45,-1.5,1.5,.01],['Base Slant',0,-30,30,.5,'°'],['Irregularity',.1,0,1,.01],['Row Offset',.05,0,1,.01],['Gap',0,0,8,.1,'px']],
  Motion:[
+ ['Compression', 0.25, 0, 1, 0.01],['Overlap', 0.15, 0, 1, 0.01],['Individual Variation', 0.2, 0, 1, 0.01],['Row Interlocking', 0.08, 0, 1, 0.01],['Width Variation', 0.1, 0, 1, 0.01],['Height Variation', 0.05, 0, 1, 0.01],['Motion Propagation', 0.6, 0, 1, 0.01],
  ['Sway Amplitude',4,0,30,.1,'px'],['Sway Frequency',.6,0,5,.01,'Hz'],['Curvature Motion',.15,0,1,.01],['Row Phase',.4,0,6.28,.01,'rad'],['Column Phase',.03,0,1,.01,'rad'],['Motion Coherence',.85,0,1,.01],['Motion Variation',.1,0,1,.01],['Stretch Amount',0,0,.15,.001],['Motion Mode','Traveling Wave',['Uniform','Traveling Wave','Organic','Alternating Rows']]],
  Appearance:[
  ['Stroke Weight',1.8,0,6,.1,'px'],['Stroke Color','#26171a'],['Stroke Opacity',100,0,100,1,'%'],['Saturation',100,0,200,1,'%'],['Contrast',100,50,200,1,'%'],['Brightness',100,50,150,1,'%'],['Color Levels',1,1,32,1]],
  Canvas:[['Canvas Margin',2,0,15,.1,'%'],['Margin Color','Auto',['Auto','Custom']],['Custom Color','#8f242b'],['Edge Clipping','Off',['Off','On']]],
- Sampling:[['Sampling Method','Average Color',['Average Color','Center Pixel']],['Color Smoothing',0,0,.98,.01],['Sampling FPS',24,1,60,1,'fps'],['Seed',1,1,999,1]]};
+ Sampling:[['Vertical Color Sampling','Solid',['Solid','Segmented','Continuous']],['Sampling Method','Average Color',['Average Color','Center Pixel']],['Color Smoothing',0,0,.98,.01],['Sampling FPS',24,1,60,1,'fps'],['Seed',1,1,999,1]]};
 const defaults={},p={},controls={};
 let lastSample=-Infinity, colors=null, painted=[], phase=0, previous=0, frames=0, meter=0, frozenFrame=null;
 function refresh(){
@@ -31,7 +32,7 @@ for(const [group,rows] of Object.entries(groups)){
  controls[name]={input,out,unit};defaults[name]=p[name]=val;
  input.oninput=()=>{p[name]=typeof val==='number'?+input.value:input.value;$('preset').value='Custom';refresh()};
  }}
-const looks={Reference:{},Textile:{'Tile Width':7,'Tile Height':55,'Motion Mode':'Organic',Curvature:.65},'Soft Wave':{'Tile Width':15,'Sway Amplitude':10,Curvature:.85,'Stroke Weight':.8},Graphic:{'Tile Width':18,'Stroke Weight':3,'Color Levels':5,Contrast:120}};
+const looks={Reference:{},Textile:{Compression:.4,Overlap:.3,'Row Interlocking':.18,'Tile Width':7,'Tile Height':55,'Motion Mode':'Organic',Curvature:.65},'Soft Wave':{'Motion Propagation':.85,'Tile Width':15,'Sway Amplitude':10,Curvature:.85,'Stroke Weight':.8},Graphic:{Overlap:.45,'Drawing Order':'Alternating Rows','Tile Width':18,'Stroke Weight':3,'Color Levels':5,Contrast:120}};
 function apply(name){Object.assign(p,defaults,looks[name]);$('preset').value=name;refresh()}
 $('preset').onchange=e=>apply(e.target.value);
 $('reset').onclick=()=>{apply('Reference');$('motion').checked=true;$('sync').checked=$('freeze').checked=false;frozenFrame=null;colors=null;phase=0};
@@ -82,7 +83,7 @@ function mesh(cols,rows,W,H,t,margin){
  for(let c=0;c<cols;c++){
  const remaining=cols-c-1;
  const right=remaining===0?bend(cols):Math.min(W-remaining*w*.12,Math.max(left+w*.12,bend(c+1)));
- ctx.beginPath();ctx.moveTo(top.points[c],top.y);ctx.lineTo(top.points[c+1],top.y);ctx.quadraticCurveTo(right,mid,bottom.points[c+1],bottom.y);ctx.lineTo(bottom.points[c],bottom.y);ctx.quadraticCurveTo(left,mid,top.points[c],top.y);ctx.fillStyle=painted[r*cols+c];ctx.fill();
+ ctx.beginPath();ctx.moveTo(top.points[c],top.y);ctx.lineTo(top.points[c+1],top.y);ctx.quadraticCurveTo(right,mid,bottom.points[c+1],bottom.y);ctx.lineTo(bottom.points[c],bottom.y);ctx.quadraticCurveTo(left,mid,top.points[c],top.y);ctx.fillStyle=tilePaint(r,c,cols,top.y,bottom.y);ctx.fill();
  paths.moveTo(top.points[c],top.y);paths.quadraticCurveTo(left,mid,bottom.points[c],bottom.y);left=right}
  paths.moveTo(top.points[0],top.y);paths.lineTo(top.points[cols],top.y);
  if(natural){paths.moveTo(top.points[cols],top.y);paths.quadraticCurveTo(left,mid,bottom.points[cols],bottom.y)}
@@ -101,11 +102,13 @@ function draw(now){
  const cols=Math.max(1,Math.round(innerW/p['Tile Width'])),rows=Math.min(Math.ceil(70000/cols),Math.max(1,Math.round(innerH/p['Tile Height'])));
  ctx.setTransform(width/W,0,0,height/H,0,0);
  if($('view').value!=='Original'){
- if(!colors||now-lastSample>=1000/p['Sampling FPS']||sample.width!==cols||sample.height!==rows){sampleColors(cols,rows);lastSample=now}
+ const bands=bandCount();
+ if(!colors||now-lastSample>=1000/p['Sampling FPS']||sample.width!==cols||sample.height!==rows*bands){sampleColors(cols,rows*bands);lastSample=now}
  ctx.save();
- if(margin){ctx.fillStyle=p['Margin Color']==='Auto'?edgeColor(now):p['Custom Color'];ctx.fillRect(0,0,W,H);ctx.translate(margin,margin);
+ const independent=p["Geometry Mode"]==="Independent Tiles";
+ if(margin||independent){ctx.fillStyle=p['Margin Color']==='Auto'?edgeColor(now):p['Custom Color'];ctx.fillRect(0,0,W,H);ctx.translate(margin,margin);
  if(p['Edge Clipping']==='On'){ctx.beginPath();ctx.rect(0,0,innerW,innerH);ctx.clip()}}
- mesh(cols,rows,innerW,innerH,$('sync').checked?video.currentTime:phase,margin);ctx.restore()}
+ (independent?drawTiles:mesh)(cols,rows,innerW,innerH,$('sync').checked?video.currentTime:phase,margin);ctx.restore()}
  if($('view').value!=='Processed'){ctx.save();if($('view').value==='Split'){ctx.beginPath();ctx.rect(0,0,W/2,H);ctx.clip()}ctx.drawImage(video,0,0,W,H);ctx.restore()}
  $('seek').max=video.duration;$('seek').value=video.currentTime;$('time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
  if(++frames&&now-meter>=600){$('fps').textContent=Math.round(frames*1000/(now-meter))+' FPS';frames=0;meter=now}}
