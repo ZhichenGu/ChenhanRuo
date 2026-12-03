@@ -1,17 +1,13 @@
-# Curved Motion V0.1
+# Curved Motion V0.2
 
-用桌面浏览器打开 index.html，即可离线播放内置的 3 秒循环 MP4。保留同目录的 app.js 与 style.css。通过 HTTP 提供页面时从 assets/test-video.mp4 加载素材，直接打开文件时使用同一 MP4 的内嵌副本。
+解压后直接打开 index.html。部署至 GitHub Pages 时将全部文件原样放在仓库发布目录，保留 assets 文件夹。页面使用相对路径，无需构建、CDN 或后端。
 
-Open Local Video 可替换为浏览器支持的本地视频。Processed 显示弧形网格，Original 显示原片，Split 左侧显示原片、右侧显示处理结果。预览保留源视频比例。
+**画布**　留边按原片短边计算，默认 2%，四边等宽。自动颜色由原视频边缘的主色估算并随时间平滑更新。在「处理后」模式查看完整网格；「原始」和「分屏对比」用于比较素材。
 
-播放按钮只控制视频。Motion 控制程序化摇摆。暂停视频并保持 Motion 开启即可观察独立摇摆。Freeze Colors 固定采样画面；Sync to Video 让形体使用视频时间，便于重复观察同一帧。开启同步后，暂停视频也会暂停形体。
+**保存**　保存当前参数到此浏览器，刷新后自动恢复。导入与导出 JSON 可跨设备传递参数，兼容 V0.1 参数文件。视频本身仅在本机读取。语言偏好单独保存。
 
-Geometry 控制共享二次曲线的网格。Motion 提供四种运动模式。Appearance 控制颜色与轮廓。Sampling 可切换高质量缩小采样和最近邻中心采样。像素参数按 1920 参考宽度缩放。高密度网格下实际帧率受设备和设置影响。
+**导出图像**　PNG 保存当前预览模式的画布像素。
 
-Reference、Textile、Soft Wave、Graphic 提供四组起点。Save JSON 和 Load JSON 保存与恢复四组参数；Reset 恢复 Reference 默认参数。所有处理均在本地完成。
+**导出视频**　选择分辨率、目标帧率、时长和格式。固定时长从当前视频位置开始，素材不足时循环播放；完整视频从头开始。自动导出始终录制处理后的画面，结束后恢复原预览模式与播放位置。720P 和 1080P 指输出高度，宽度按素材比例计算。手动录制使用当前预览尺寸和模式，再按一次停止并下载。
 
-## GitHub Pages
-
-将压缩包解压，把 index.html、app.js、style.css 和 assets 文件夹一起放在仓库根目录。到 Settings → Pages，选择 Deploy from a branch，然后选择存放代码的分支和 /(root)，保存后打开 GitHub 提供的网址。
-
-Open Local Video 通过浏览器的对象 URL 读取访客选择的文件。素材仅供当前页面使用，刷新后恢复示例。Record preview 录制当前预览画面，按 Stop & download 将无声视频保存到本机，格式由浏览器决定。
+视频为无声实时录制；导出时请保持页面在前台。实际帧率取决于设备负载。仅列出浏览器声明可编码的格式。附带的三秒素材位于 assets/test-video.mp4；local-clip.js 提供直接打开本地网页时所用的同一素材。

@@ -9,19 +9,20 @@ const groups={
  ['Sway Amplitude',4,0,30,.1,'px'],['Sway Frequency',.6,0,5,.01,'Hz'],['Curvature Motion',.15,0,1,.01],['Row Phase',.4,0,6.28,.01,'rad'],['Column Phase',.03,0,1,.01,'rad'],['Motion Coherence',.85,0,1,.01],['Motion Variation',.1,0,1,.01],['Stretch Amount',0,0,.15,.001],['Motion Mode','Traveling Wave',['Uniform','Traveling Wave','Organic','Alternating Rows']]],
  Appearance:[
  ['Stroke Weight',1.8,0,6,.1,'px'],['Stroke Color','#26171a'],['Stroke Opacity',100,0,100,1,'%'],['Saturation',100,0,200,1,'%'],['Contrast',100,50,200,1,'%'],['Brightness',100,50,150,1,'%'],['Color Levels',1,1,32,1]],
+ Canvas:[['Canvas Margin',2,0,15,.1,'%'],['Margin Color','Auto',['Auto','Custom']],['Custom Color','#8f242b'],['Edge Clipping','Off',['Off','On']]],
  Sampling:[['Sampling Method','Average Color',['Average Color','Center Pixel']],['Color Smoothing',0,0,.98,.01],['Sampling FPS',24,1,60,1,'fps'],['Seed',1,1,999,1]]};
 const defaults={},p={},controls={};
 let lastSample=-Infinity, colors=null, painted=[], phase=0, previous=0, frames=0, meter=0, frozenFrame=null;
 function refresh(){
  for(const [name,{input,out,unit}] of Object.entries(controls)){
- input.value=p[name];out.textContent=name==='Color Levels'&&p[name]===1?'Off':p[name]+(unit?' '+unit:'');
+ input.value=p[name];out.textContent=name==='Color Levels'&&p[name]===1?tr('Off'):p[name]+(unit?' '+unit:'');
  }
  lastSample=-Infinity;
 }
 for(const [group,rows] of Object.entries(groups)){
- const section=document.createElement('section');section.innerHTML='<h2>'+group.toUpperCase()+'</h2>';$('settings').append(section);
+ const section=document.createElement('section');section.innerHTML='<h2 data-key="'+group+'">'+group+'</h2>';$('settings').append(section);
  for(const [name,val,min,max,step,unit] of rows){
- const row=document.createElement('label');row.className='row';row.append(name);
+ const row=document.createElement('label');row.className='row';const label=document.createElement("span");label.dataset.key=name;row.append(label);
  const input=document.createElement(Array.isArray(min)?'select':'input'),out=document.createElement('output');
  if(Array.isArray(min))min.forEach(s=>input.add(new Option(s,s)));
  else if(typeof val==='number')Object.assign(input,{type:'range',min,max,step});
@@ -52,7 +53,8 @@ function sampleColors(cols,rows){
  painted[i/4]='#'+rgb.toString(16).padStart(6,'0');
  }}
 // A shared vertex lattice keeps the horizontal ends of adjacent bands connected.
-function mesh(cols,rows,W,H,t){
+function mesh(cols,rows,W,H,t,margin){
+ const natural=margin>0 && p["Edge Clipping"]==="Off";
  const w=W/cols,h=H/rows,on=$('motion').checked?1:0, mode=p['Motion Mode'];
  const theta=t*2*Math.PI*p['Sway Frequency'], seed=p.Seed*.731;
  function wave(r,c){
@@ -69,88 +71,49 @@ function mesh(cols,rows,W,H,t){
  for(let c=0;c<=cols;c++){
  const sway=wave(r,c),irreg=Math.sin(seed+r*2+c*.9)*w*p.Irregularity*.3;
  const offset=(r%2-.5)*(Math.tan(p['Base Slant']*Math.PI/180)*h+w*p['Row Offset'])+p['Sway Amplitude']*sway*Math.cos(r*.9)+irreg;
- points.push(c===0?0:c===cols?W:c*w+Math.max(-w*.44,Math.min(w*.44,offset)))}
+ points.push(!natural&&c===0?0:!natural&&c===cols?W:c*w+Math.max(-w*.44,Math.min(w*.44,offset)))}
  return {points,y}}
  let top=lattice(0);
  ctx.lineWidth=p['Stroke Weight'];ctx.strokeStyle=p['Stroke Color'];ctx.lineJoin='round';
  for(let r=0;r<rows;r++){
  const bottom=lattice(r+1), mid=(top.y+bottom.y)/2,paths=new Path2D();
- const bend=c=>(top.points[c]+bottom.points[c])/2+(c===0||c===cols?0:w*(p.Curvature*2+p['Curvature Motion']*wave(r+.5,c)*1.5));
+ const bend=c=>(top.points[c]+bottom.points[c])/2+(!natural&&(c===0||c===cols)?0:w*(p.Curvature*2+p['Curvature Motion']*wave(r+.5,c)*1.5));
  let left=bend(0);
  for(let c=0;c<cols;c++){
  const remaining=cols-c-1;
- const right=remaining===0?W:Math.min(W-remaining*w*.12,Math.max(left+w*.12,bend(c+1)));
+ const right=remaining===0?bend(cols):Math.min(W-remaining*w*.12,Math.max(left+w*.12,bend(c+1)));
  ctx.beginPath();ctx.moveTo(top.points[c],top.y);ctx.lineTo(top.points[c+1],top.y);ctx.quadraticCurveTo(right,mid,bottom.points[c+1],bottom.y);ctx.lineTo(bottom.points[c],bottom.y);ctx.quadraticCurveTo(left,mid,top.points[c],top.y);ctx.fillStyle=painted[r*cols+c];ctx.fill();
  paths.moveTo(top.points[c],top.y);paths.quadraticCurveTo(left,mid,bottom.points[c],bottom.y);left=right}
- paths.moveTo(0,top.y);paths.lineTo(W,top.y);
+ paths.moveTo(top.points[0],top.y);paths.lineTo(top.points[cols],top.y);
+ if(natural){paths.moveTo(top.points[cols],top.y);paths.quadraticCurveTo(left,mid,bottom.points[cols],bottom.y)}
  if(p.Gap){ctx.lineWidth=Math.min(p.Gap,w*.8);ctx.strokeStyle='#141414';ctx.stroke(paths)}
  if(p['Stroke Weight']){ctx.lineWidth=p['Stroke Weight'];ctx.strokeStyle=p['Stroke Color'];ctx.globalAlpha=p['Stroke Opacity']/100;ctx.stroke(paths);ctx.globalAlpha=1}
  top=bottom}}
 const clock=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(Math.floor(v%60)).padStart(2,'0');
+let exportSize=null;
 function draw(now){
  requestAnimationFrame(draw);const dt=previous?(now-previous)/1000:0;previous=now;if($('motion').checked)phase+=dt;
  if(video.readyState<2)return;
  const W=1920,H=W*video.videoHeight/video.videoWidth,scale=Math.min(1,canvas.clientWidth*devicePixelRatio/W,1600/H);
- const width=Math.max(1,Math.round(W*scale)),height=Math.max(1,Math.round(H*scale));
+ const [width,height]=exportSize||[Math.max(1,Math.round(W*scale)),Math.max(1,Math.round(H*scale))];
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
- const cols=Math.max(1,Math.round(W/p['Tile Width'])),rows=Math.min(Math.ceil(70000/cols),Math.max(1,Math.round(H/p['Tile Height'])));
+ const margin=Math.min(W,H)*p["Canvas Margin"]/100, innerW=W-2*margin,innerH=H-2*margin;
+ const cols=Math.max(1,Math.round(innerW/p['Tile Width'])),rows=Math.min(Math.ceil(70000/cols),Math.max(1,Math.round(innerH/p['Tile Height'])));
  ctx.setTransform(width/W,0,0,height/H,0,0);
  if($('view').value!=='Original'){
  if(!colors||now-lastSample>=1000/p['Sampling FPS']||sample.width!==cols||sample.height!==rows){sampleColors(cols,rows);lastSample=now}
- mesh(cols,rows,W,H,$('sync').checked?video.currentTime:phase)}
+ ctx.save();
+ if(margin){ctx.fillStyle=p['Margin Color']==='Auto'?edgeColor(now):p['Custom Color'];ctx.fillRect(0,0,W,H);ctx.translate(margin,margin);
+ if(p['Edge Clipping']==='On'){ctx.beginPath();ctx.rect(0,0,innerW,innerH);ctx.clip()}}
+ mesh(cols,rows,innerW,innerH,$('sync').checked?video.currentTime:phase,margin);ctx.restore()}
  if($('view').value!=='Processed'){ctx.save();if($('view').value==='Split'){ctx.beginPath();ctx.rect(0,0,W/2,H);ctx.clip()}ctx.drawImage(video,0,0,W,H);ctx.restore()}
  $('seek').max=video.duration;$('seek').value=video.currentTime;$('time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
  if(++frames&&now-meter>=600){$('fps').textContent=Math.round(frames*1000/(now-meter))+' FPS';frames=0;meter=now}}
-$('play').onclick=()=>video.paused?video.play().catch(e=>$('status').textContent=e.message):video.pause();
+$('play').onclick=()=>video.paused?video.play().catch(()=>notice('Playback failed')):video.pause();
 video.onpause=()=>$('play').textContent='▶';video.onplay=()=>$('play').textContent='Ⅱ';$('play').setAttribute('aria-label','Play or pause video');
 $('seek').oninput=e=>video.currentTime=+e.target.value;$('loop').onchange=e=>video.loop=e.target.checked;
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 let url;
-$('upload').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(url)URL.revokeObjectURL(url);video.src=url=URL.createObjectURL(f);colors=frozenFrame=null;$('freeze').checked=false;e.target.value=''};
+$('upload').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(url)URL.revokeObjectURL(url);video.src=url=URL.createObjectURL(f);edgeRGB=null;edgeStamp=-Infinity;colors=frozenFrame=null;$('freeze').checked=false;e.target.value=''};
 video.onloadeddata=()=>{$('status').textContent='';video.play().catch(()=>$('play').textContent='▶')};
-video.onerror=()=>$('status').textContent='Unable to decode video. Choose another MP4.';
-$('load').onclick=()=>$('config').click();$('config').onchange=async e=>{try{const v=JSON.parse(await e.target.files[0].text()),next={...defaults};
- for(const [key,val] of Object.entries(defaults)){if(!(key in v))continue;const {input}=controls[key],x=v[key];if(typeof val==='number'?(typeof x!=='number'||!Number.isFinite(x)||x<+input.min||x>+input.max):input.options?!Array.from(input.options).some(o=>o.value===x):!/^#[0-9a-f]{6}$/i.test(x))throw Error();next[key]=x}
- Object.assign(p,next);$('preset').value='Custom';refresh();$('status').textContent='Settings loaded'}catch{$('status').textContent='Invalid settings file'}e.target.value=''};
-$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));a.download='curved-motion.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-refresh();video.src=location.protocol==='file:'?window.localClip:'assets/test-video.mp4';requestAnimationFrame(draw);
-
-const recordButton = $('record');
-let recorder = null;
-if (!window.MediaRecorder || !canvas.captureStream) {
- recordButton.disabled = true;
- recordButton.title = 'Video recording is unavailable in this browser';
-}
-recordButton.onclick = () => {
- if (recorder && recorder.state === 'recording') {
-  recordButton.disabled = true;
-  recorder.stop();
-  return;
- }
- let stream;
- try {
-  stream = canvas.captureStream(30);
-  const mimeType = ['video/webm;codecs=vp8', 'video/mp4', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
-  recorder = new MediaRecorder(stream, mimeType ? {mimeType} : {});
-  const chunks = [];
-  recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-  recorder.onstop = () => {
-   stream.getTracks().forEach(track => track.stop());
-   if (chunks.length) {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob(chunks, {type: recorder.mimeType}));
-    link.download = 'curved-motion.' + (recorder.mimeType.includes('mp4') ? 'mp4' : 'webm');
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-   }
-   recordButton.textContent = 'Record preview';
-   recordButton.disabled = false;
-   recorder = null;
-  };
-  recorder.start(1000);
-  recordButton.textContent = 'Stop & download';
- } catch (error) {
-  stream?.getTracks().forEach(track => track.stop());
-  $('status').textContent = 'Recording unavailable: ' + error.message;
- }
-};
+video.onerror=()=>notice('Unable to decode video. Choose another MP4.');
